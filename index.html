@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DataCenter Dashboard — Rack & Energy Management</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+:root{
+  --bg-primary:#0a0e1a;--bg-secondary:#111827;--bg-card:#1a2035;--bg-card-hover:#1f2847;
+  --border:#2a3550;--border-glow:#00c9ff22;
+  --text-primary:#f0f4ff;--text-secondary:#8892a8;--text-muted:#5a6478;
+  --accent-cyan:#00c9ff;--accent-teal:#00e5a0;--accent-orange:#ff6b35;
+  --accent-purple:#a855f7;--accent-pink:#ec4899;--accent-yellow:#fbbf24;
+  --danger:#ef4444;--success:#22c55e;
+  --sidebar-w:260px;--header-h:64px;
+  --radius:12px;--radius-sm:8px;--radius-lg:16px;
+  --shadow:0 4px 24px rgba(0,0,0,0.4);--shadow-glow:0 0 30px rgba(0,201,255,0.08);
+  --font:'Plus Jakarta Sans',sans-serif;--mono:'JetBrains Mono',monospace;
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+html{font-size:14px;scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg-primary);color:var(--text-primary);min-height:100vh;overflow-x:hidden}
+::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:var(--bg-secondary)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* SIDEBAR */
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:var(--sidebar-w);background:var(--bg-secondary);border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:100;transition:transform .3s}
+.sidebar-brand{padding:20px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px}
+.sidebar-brand .logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--accent-cyan),var(--accent-teal));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:#0a0e1a}
+.sidebar-brand h1{font-size:15px;font-weight:700;letter-spacing:-.3px}
+.sidebar-brand span{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1.5px;display:block;margin-top:2px}
+.sidebar-nav{flex:1;padding:16px 12px;overflow-y:auto}
+.nav-section{margin-bottom:20px}
+.nav-section-title{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-muted);padding:0 12px;margin-bottom:8px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--radius-sm);cursor:pointer;transition:all .2s;color:var(--text-secondary);font-size:13px;font-weight:500;position:relative}
+.nav-item:hover{background:rgba(0,201,255,0.06);color:var(--text-primary)}
+.nav-item.active{background:rgba(0,201,255,0.1);color:var(--accent-cyan);border:1px solid rgba(0,201,255,0.15)}
+.nav-item svg{width:18px;height:18px;flex-shrink:0}
+.nav-item .badge{position:absolute;right:10px;background:var(--accent-cyan);color:#0a0e1a;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px}
+.sidebar-footer{padding:16px 20px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted)}
+.sidebar-footer .sync-indicator{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:10px}
+.sync-indicator .sync-dot{width:6px;height:6px;border-radius:50%;background:var(--accent-teal);animation:pulse 2s infinite}
+.sync-indicator.saving .sync-dot{background:var(--accent-yellow)}
+.sync-indicator.error .sync-dot{background:var(--danger)}
+
+/* HEADER */
+.header{position:fixed;top:0;left:var(--sidebar-w);right:0;height:var(--header-h);background:rgba(10,14,26,0.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 28px;z-index:90}
+.header-left{display:flex;align-items:center;gap:16px}
+.header-left h2{font-size:18px;font-weight:700;letter-spacing:-.3px}
+.header-left p{font-size:12px;color:var(--text-muted)}
+.header-right{display:flex;align-items:center;gap:12px}
+.header-btn{padding:8px 16px;border-radius:var(--radius-sm);border:1px solid var(--border);background:transparent;color:var(--text-secondary);font-size:12px;font-weight:500;cursor:pointer;transition:all .2s;font-family:var(--font);display:flex;align-items:center;gap:6px}
+.header-btn:hover{border-color:var(--accent-cyan);color:var(--accent-cyan)}
+.header-btn.primary{background:linear-gradient(135deg,var(--accent-cyan),#0099cc);color:#0a0e1a;border:none;font-weight:600}
+.header-btn.primary:hover{opacity:.9}
+
+/* MAIN */
+.main{margin-left:var(--sidebar-w);padding-top:var(--header-h)}
+.content{padding:28px}
+
+/* SECTIONS */
+.section{display:none;animation:fadeIn .4s ease}
+.section.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* KPI CARDS */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:28px}
+.kpi-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;position:relative;overflow:hidden;transition:all .3s}
+.kpi-card:hover{border-color:rgba(0,201,255,0.3);box-shadow:var(--shadow-glow);transform:translateY(-2px)}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;border-radius:var(--radius) var(--radius) 0 0}
+.kpi-card:nth-child(1)::before{background:linear-gradient(90deg,var(--accent-cyan),var(--accent-teal))}
+.kpi-card:nth-child(2)::before{background:linear-gradient(90deg,var(--accent-orange),var(--accent-pink))}
+.kpi-card:nth-child(3)::before{background:linear-gradient(90deg,var(--accent-purple),var(--accent-pink))}
+.kpi-card:nth-child(4)::before{background:linear-gradient(90deg,var(--accent-teal),var(--accent-cyan))}
+.kpi-card:nth-child(5)::before{background:linear-gradient(90deg,var(--accent-yellow),var(--accent-orange))}
+.kpi-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+.kpi-card:nth-child(1) .kpi-icon{background:rgba(0,201,255,0.1);color:var(--accent-cyan)}
+.kpi-card:nth-child(2) .kpi-icon{background:rgba(255,107,53,0.1);color:var(--accent-orange)}
+.kpi-card:nth-child(3) .kpi-icon{background:rgba(168,85,247,0.1);color:var(--accent-purple)}
+.kpi-card:nth-child(4) .kpi-icon{background:rgba(0,229,160,0.1);color:var(--accent-teal)}
+.kpi-card:nth-child(5) .kpi-icon{background:rgba(251,191,36,0.1);color:var(--accent-yellow)}
+.kpi-icon svg{width:20px;height:20px}
+.kpi-label{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.kpi-value{font-family:var(--mono);font-size:26px;font-weight:700;letter-spacing:-1px;margin-bottom:4px}
+.kpi-sub{display:flex;align-items:center;gap:6px;font-size:12px}
+.kpi-change{display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:4px;font-weight:600;font-size:11px}
+.kpi-change.up{background:rgba(34,197,94,0.12);color:var(--success)}
+.kpi-change.down{background:rgba(239,68,68,0.12);color:var(--danger)}
+.kpi-change.neutral{background:rgba(136,146,168,0.12);color:var(--text-secondary)}
+
+/* CHARTS */
+.charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:28px}
+.chart-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;min-height:320px}
+.chart-card.full{grid-column:1/-1}
+.chart-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.chart-title{font-size:14px;font-weight:600}
+.chart-subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
+.chart-container{width:100%;height:260px}
+
+/* UPLOAD ZONES */
+.upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:28px}
+.upload-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;text-align:center;transition:all .3s;cursor:pointer}
+.upload-card:hover{border-color:var(--accent-cyan);background:var(--bg-card-hover)}
+.upload-card.has-data{border-color:var(--accent-teal)}
+.upload-card.has-data::after{content:'✓';position:absolute;top:12px;right:12px;background:var(--accent-teal);color:#0a0e1a;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.upload-card{position:relative}
+.upload-icon{width:48px;height:48px;border-radius:12px;background:rgba(0,201,255,0.08);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;color:var(--accent-cyan)}
+.upload-icon svg{width:24px;height:24px}
+.upload-card h4{font-size:13px;font-weight:600;margin-bottom:4px}
+.upload-card p{font-size:11px;color:var(--text-muted);margin-bottom:12px}
+.upload-formats{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.format-tag{font-size:10px;padding:3px 8px;border-radius:4px;background:rgba(0,201,255,0.08);color:var(--accent-cyan);font-weight:500;text-transform:uppercase;letter-spacing:.5px}
+.upload-card input[type="file"]{display:none}
+.upload-status{margin-top:10px;font-size:11px;color:var(--accent-teal);font-weight:500;display:none}
+
+/* FILTERS */
+.filters-bar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:20px;padding:16px 20px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius)}
+.filter-group{display:flex;flex-direction:column;gap:4px}
+.filter-group label{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);font-weight:500}
+.filter-group select,.filter-group input{padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg-secondary);color:var(--text-primary);font-size:12px;font-family:var(--font);min-width:130px}
+.filter-group select:focus,.filter-group input:focus{outline:none;border-color:var(--accent-cyan)}
+.btn{padding:8px 20px;border-radius:var(--radius-sm);border:none;font-family:var(--font);font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;gap:6px}
+.btn-cyan{background:linear-gradient(135deg,var(--accent-cyan),#0099cc);color:#0a0e1a}
+.btn-cyan:hover{opacity:.85}
+.btn-outline{background:transparent;border:1px solid var(--border);color:var(--text-secondary)}
+.btn-outline:hover{border-color:var(--accent-cyan);color:var(--accent-cyan)}
+.btn-pdf{background:linear-gradient(135deg,var(--accent-orange),var(--accent-pink));color:#fff}
+.btn-pdf:hover{opacity:.85}
+
+/* TABLE */
+.data-table{width:100%;border-collapse:collapse;font-size:12px}
+.data-table thead th{background:var(--bg-secondary);padding:10px 14px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--text-muted);font-weight:600;border-bottom:1px solid var(--border)}
+.data-table tbody td{padding:10px 14px;border-bottom:1px solid var(--border);color:var(--text-secondary)}
+.data-table tbody tr:hover{background:rgba(0,201,255,0.03)}
+.data-table .mono{font-family:var(--mono);font-weight:500;color:var(--text-primary)}
+
+/* PDF SECTION */
+.pdf-section{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-top:20px}
+.pdf-section h3{font-size:16px;font-weight:700;margin-bottom:4px}
+.pdf-section p.desc{font-size:12px;color:var(--text-muted);margin-bottom:16px}
+.pdf-options{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.pdf-opt{padding:16px;border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer;transition:all .2s;text-align:center}
+.pdf-opt:hover,.pdf-opt.selected{border-color:var(--accent-cyan);background:rgba(0,201,255,0.05)}
+.pdf-opt h5{font-size:13px;font-weight:600;margin-bottom:4px}
+.pdf-opt p{font-size:11px;color:var(--text-muted)}
+
+/* SITE TABS */
+.site-tabs{display:flex;gap:4px;margin-bottom:24px;background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius);padding:6px;width:fit-content}
+.site-tab{padding:10px 28px;border-radius:var(--radius-sm);font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;color:var(--text-muted);display:flex;align-items:center;gap:8px;border:1px solid transparent}
+.site-tab:hover{color:var(--text-secondary);background:rgba(0,201,255,0.04)}
+.site-tab.active{background:rgba(0,201,255,0.1);color:var(--accent-cyan);border-color:rgba(0,201,255,0.2)}
+.site-tab .dot{width:8px;height:8px;border-radius:50%;background:var(--accent-teal)}
+.site-tab.active .dot{background:var(--accent-cyan);box-shadow:0 0 8px var(--accent-cyan)}
+.site-indicator{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:6px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;margin-bottom:16px}
+.site-indicator.lidice1{background:rgba(0,201,255,0.08);color:var(--accent-cyan);border:1px solid rgba(0,201,255,0.15)}
+.site-indicator.lidice2{background:rgba(168,85,247,0.08);color:var(--accent-purple);border:1px solid rgba(168,85,247,0.15)}
+.site-content{display:none}.site-content.active{display:block;animation:fadeIn .3s ease}
+.site-upload-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px;padding:16px;background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius)}
+.site-stat{text-align:center;padding:8px}.site-stat .val{font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:-1px}
+.site-stat .lbl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.8px;margin-top:4px}
+.site-content.active .site-stat:nth-child(1) .val{color:var(--accent-cyan)}
+.site-content.active .site-stat:nth-child(2) .val{color:var(--accent-orange)}
+.site-content.active .site-stat:nth-child(3) .val{color:var(--accent-teal)}
+.site-content.active .site-stat:nth-child(4) .val{color:var(--accent-purple)}
+
+/* STATUS BAR */
+.status-bar{display:flex;gap:20px;padding:12px 20px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:20px;align-items:center}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--accent-teal);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+.status-bar span{font-size:11px;color:var(--text-muted)}
+.status-bar strong{color:var(--text-primary);font-weight:600}
+
+/* RESPONSIVE */
+@media(max-width:1024px){
+  .charts-grid{grid-template-columns:1fr}
+  .pdf-options{grid-template-columns:1fr}
+}
+@media(max-width:768px){
+  .sidebar{transform:translateX(-100%)}
+  .sidebar.open{transform:translateX(0)}
+  .header,.main{margin-left:0}
+  .kpi-grid{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+<!-- SIDEBAR -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="logo">DC</div>
+    <div><h1>DataCenter</h1><span>Rack Management</span></div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section">
+      <div class="nav-section-title">Principal</div>
+      <div class="nav-item active" data-section="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard
+      </div>
+      <div class="nav-item" data-section="consumo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+        Consumo Eléctrico
+      </div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-section-title">Datos por Sitio</div>
+      <div class="nav-item" data-section="rack-exc">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1"/><circle cx="6" cy="18" r="1"/></svg>
+        Racks Exclusivos
+        <span class="badge" id="badge-exc">0</span>
+      </div>
+      <div class="nav-item" data-section="rack-comp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><circle cx="6" cy="6" r="1"/><circle cx="6" cy="18" r="1"/><path d="M15 6h2M15 18h2"/></svg>
+        Racks Compartidos
+        <span class="badge" id="badge-comp">0</span>
+      </div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-section-title">Carga & Análisis</div>
+      <div class="nav-item" data-section="carga">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Carga por Sitio
+      </div>
+      <div class="nav-item" data-section="metricas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        Métricas
+      </div>
+      <div class="nav-item" data-section="informes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        Informes PDF
+      </div>
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="sync-indicator" id="syncIndicator">
+      <div class="sync-dot"></div>
+      <span id="syncStatus">Sincronizado</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px"><div class="status-dot"></div> Sistema activo</div>
+    <div style="margin-top:6px">Última actualización: <strong id="lastUpdate">—</strong></div>
+  </div>
+</aside>
+<!-- HEADER -->
+<header class="header">
+  <div class="header-left">
+    <h2 id="pageTitle">Dashboard General</h2>
+    <p id="pageSubtitle">Resumen operativo del data center</p>
+  </div>
+  <div class="header-right">
+    <button class="header-btn" onclick="refreshData()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+      Actualizar
+    </button>
+    <button class="header-btn primary" onclick="navigateTo('informes')">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      Generar Informe
+    </button>
+  </div>
+</header>
+
+<!-- MAIN CONTENT -->
+<main class="main">
+<div class="content">
+
+<!-- STATUS BAR -->
+<div class="status-bar">
+  <div class="status-dot"></div>
+  <span>Racks monitoreados: <strong id="totalRacks">0</strong></span>
+  <span>|</span>
+  <span>Amperaje total: <strong id="totalAmp">0 A</strong></span>
+  <span>|</span>
+  <span>Ocupación global: <strong id="ocupGlobal">0%</strong></span>
+  <span>|</span>
+  <span>Sitio activo: <strong id="siteActive">Ambos</strong></span>
+</div>
+
+<!-- SECTION: DASHBOARD -->
+<div class="section active" id="sec-dashboard">
+  <!-- KPI CARDS -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+      <div class="kpi-label">Consumo Eléctrico (Amperaje)</div>
+      <div class="kpi-value" id="kpiConsumo">0 <small style="font-size:14px">A</small></div>
+      <div class="kpi-sub"><span class="kpi-change up" id="kpiConsumoChange">↑ 0%</span><span style="color:var(--text-muted)">TOTAL amp acumulado</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg></div>
+      <div class="kpi-label">Ocupación Rack Exclusivos</div>
+      <div class="kpi-value" id="kpiOcupExc">0%</div>
+      <div class="kpi-sub"><span id="kpiOcupExcDetail" style="color:var(--text-muted)">0 / 0 racks</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M15 6h2M15 18h2"/></svg></div>
+      <div class="kpi-label">Ocupación Rack Compartidos</div>
+      <div class="kpi-value" id="kpiOcupComp">0%</div>
+      <div class="kpi-sub"><span id="kpiOcupCompDetail" style="color:var(--text-muted)">0 / 0 racks</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/></svg></div>
+      <div class="kpi-label">Racks Disponibles Exclusivos</div>
+      <div class="kpi-value" id="kpiDispExc">0</div>
+      <div class="kpi-sub"><span class="kpi-change neutral" id="kpiDispExcChange">0% del total</span></div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <div class="kpi-label">Racks Disponibles Compartidos</div>
+      <div class="kpi-value" id="kpiDispComp">0</div>
+      <div class="kpi-sub"><span class="kpi-change neutral" id="kpiDispCompChange">0% del total</span></div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="chart-header"><div><div class="chart-title">Consumo Eléctrico Mensual</div><div class="chart-subtitle">Últimos 12 meses (kWh)</div></div></div>
+      <div class="chart-container" id="chartConsumoMensual"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header"><div><div class="chart-title">Ocupación de Racks</div><div class="chart-subtitle">Exclusivos vs Compartidos</div></div></div>
+      <div class="chart-container" id="chartOcupacion"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header"><div><div class="chart-title">Distribución de Consumo</div><div class="chart-subtitle">Por tipo de rack</div></div></div>
+      <div class="chart-container" id="chartDistConsumo"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header"><div><div class="chart-title">Disponibilidad de Racks</div><div class="chart-subtitle">Estado actual</div></div></div>
+      <div class="chart-container" id="chartDisponibilidad"></div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION: CONSUMO ELECTRICO -->
+<div class="section" id="sec-consumo">
+  <div class="charts-grid">
+    <div class="chart-card full">
+      <div class="chart-header"><div><div class="chart-title">Amperaje — Detalle Mensual por Tipo de Rack</div><div class="chart-subtitle">Histórico últimos 12 meses</div></div></div>
+      <div class="chart-container" id="chartConsumoDetalle" style="height:350px"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header"><div><div class="chart-title">Top 5 Racks — Mayor Amperaje</div><div class="chart-subtitle">TOTAL (amp) acumulado</div></div></div>
+      <div class="chart-container" id="chartTopConsumo"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header"><div><div class="chart-title">Tendencia de Amperaje</div><div class="chart-subtitle">Distribución mensual</div></div></div>
+      <div class="chart-container" id="chartTendencia"></div>
+    </div>
+  </div>
+  <div class="chart-card" style="margin-top:16px">
+    <div class="chart-header"><div><div class="chart-title">Tabla de Consumo Detallada</div><div class="chart-subtitle">Datos cargados por rack — ambos sitios</div></div></div>
+    <div style="overflow-x:auto"><table class="data-table" id="tablaConsumo"><thead><tr><th>Sitio</th><th>Rack</th><th>Cliente</th><th>Tipo</th><th>A (amp)</th><th>B (amp)</th><th>TOTAL (amp)</th><th>% Total</th></tr></thead><tbody id="tablaConsumoBody"></tbody></table></div>
+  </div>
+</div>
+
+<!-- SECTION: RACKS EXCLUSIVOS -->
+<div class="section" id="sec-rack-exc">
+  <div class="site-tabs" style="margin-bottom:20px">
+    <div class="site-tab active" onclick="switchRackSite('exc','all',this)"><div class="dot"></div> Ambos Sitios</div>
+    <div class="site-tab" onclick="switchRackSite('exc','lidice1',this)"><div class="dot"></div> Lidice 1</div>
+    <div class="site-tab" onclick="switchRackSite('exc','lidice2',this)"><div class="dot"></div> Lidice 2</div>
+  </div>
+  <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(255,107,53,0.1);color:var(--accent-orange)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg></div><div class="kpi-label">Total Exclusivos</div><div class="kpi-value" id="kpiExcTotal">0</div></div>
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(0,229,160,0.1);color:var(--accent-teal)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12l2 2 4-4"/></svg></div><div class="kpi-label">Ocupados (con consumo)</div><div class="kpi-value" id="kpiExcOcup">0</div></div>
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(0,201,255,0.1);color:var(--accent-cyan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/></svg></div><div class="kpi-label">Disponibles</div><div class="kpi-value" id="kpiExcDisp">0</div></div>
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(251,191,36,0.1);color:var(--accent-yellow)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><div class="kpi-label">Amperaje Total</div><div class="kpi-value" id="kpiExcAmp">0 <small style="font-size:13px">A</small></div></div>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card"><div class="chart-header"><div><div class="chart-title">Amperaje por Rack Exclusivo</div><div class="chart-subtitle">TOTAL (amp) por rack</div></div></div><div class="chart-container" id="chartExcAmp"></div></div>
+    <div class="chart-card"><div class="chart-header"><div><div class="chart-title">Distribución Circuito A vs B</div><div class="chart-subtitle">Comparativa de circuitos</div></div></div><div class="chart-container" id="chartExcAB"></div></div>
+  </div>
+  <div class="chart-card" style="margin-top:16px">
+    <div class="chart-header"><div><div class="chart-title">Listado Racks Exclusivos</div><div class="chart-subtitle">Datos completos por rack</div></div></div>
+    <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Sitio</th><th>Cliente</th><th>Piso</th><th>Rack</th><th>Cto A</th><th>Cto B</th><th>A (amp)</th><th>B (amp)</th><th>TOTAL (amp)</th></tr></thead><tbody id="tablaExcBody"></tbody></table></div>
+  </div>
+</div>
+
+<!-- SECTION: RACKS COMPARTIDOS -->
+<div class="section" id="sec-rack-comp">
+  <div class="site-tabs" style="margin-bottom:20px">
+    <div class="site-tab active" onclick="switchRackSite('comp','all',this)"><div class="dot"></div> Ambos Sitios</div>
+    <div class="site-tab" onclick="switchRackSite('comp','lidice1',this)"><div class="dot"></div> Lidice 1</div>
+    <div class="site-tab" onclick="switchRackSite('comp','lidice2',this)"><div class="dot"></div> Lidice 2</div>
+  </div>
+  <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(168,85,247,0.1);color:var(--accent-purple)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M15 6h2M15 18h2"/></svg></div><div class="kpi-label">Total Compartidos</div><div class="kpi-value" id="kpiCompTotal">0</div></div>
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(0,229,160,0.1);color:var(--accent-teal)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12l2 2 4-4"/></svg></div><div class="kpi-label">Ocupados (con consumo)</div><div class="kpi-value" id="kpiCompOcup">0</div></div>
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(0,201,255,0.1);color:var(--accent-cyan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 8v8M8 12h8"/></svg></div><div class="kpi-label">Disponibles</div><div class="kpi-value" id="kpiCompDisp">0</div></div>
+    <div class="kpi-card"><div class="kpi-icon" style="background:rgba(251,191,36,0.1);color:var(--accent-yellow)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><div class="kpi-label">Amperaje Total</div><div class="kpi-value" id="kpiCompAmp">0 <small style="font-size:13px">A</small></div></div>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card"><div class="chart-header"><div><div class="chart-title">Amperaje por Rack Compartido</div><div class="chart-subtitle">TOTAL (amp) por rack</div></div></div><div class="chart-container" id="chartCompAmp"></div></div>
+    <div class="chart-card"><div class="chart-header"><div><div class="chart-title">Distribución Circuito A vs B</div><div class="chart-subtitle">Comparativa de circuitos</div></div></div><div class="chart-container" id="chartCompAB"></div></div>
+  </div>
+  <div class="chart-card" style="margin-top:16px">
+    <div class="chart-header"><div><div class="chart-title">Listado Racks Compartidos</div><div class="chart-subtitle">Datos completos por rack</div></div></div>
+    <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Sitio</th><th>Cliente</th><th>Piso</th><th>Rack</th><th>Cto A</th><th>Cto B</th><th>A (amp)</th><th>B (amp)</th><th>TOTAL (amp)</th></tr></thead><tbody id="tablaCompBody"></tbody></table></div>
+  </div>
+</div>
+
+<!-- SECTION: CARGA DE ARCHIVOS -->
+<div class="section" id="sec-carga">
+  <div style="margin-bottom:20px">
+    <h3 style="font-size:16px;font-weight:700;margin-bottom:4px">Carga de Datos por Sitio</h3>
+    <p style="font-size:12px;color:var(--text-muted)">Carga un archivo independiente por sitio. Los datos deben incluir las columnas: cliente, piso, rack, tipo rack, cto A, cto B, A (amp), B (amp), TOTAL (amp)</p>
+  </div>
+
+  <!-- SITE TABS -->
+  <div class="site-tabs">
+    <div class="site-tab active" data-site="lidice1" onclick="switchSite('lidice1')">
+      <div class="dot"></div> Sitio Lidice 1
+    </div>
+    <div class="site-tab" data-site="lidice2" onclick="switchSite('lidice2')">
+      <div class="dot"></div> Sitio Lidice 2
+    </div>
+  </div>
+
+  <!-- LIDICE 1 CONTENT -->
+  <div class="site-content active" id="site-lidice1">
+    <div class="site-indicator lidice1">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12l2 2 4-4"/></svg>
+      Sitio Lidice 1
+    </div>
+
+    <!-- SUMMARY KPIs -->
+    <div class="site-upload-summary">
+      <div class="site-stat"><div class="val" id="s1-total">0</div><div class="lbl">Total Racks</div></div>
+      <div class="site-stat"><div class="val" id="s1-exc">0</div><div class="lbl">Racks Exclusivos</div></div>
+      <div class="site-stat"><div class="val" id="s1-comp">0</div><div class="lbl">Racks Compartidos</div></div>
+      <div class="site-stat"><div class="val" id="s1-amp">0 <small style="font-size:12px">A</small></div><div class="lbl">Total Amperaje</div></div>
+    </div>
+
+    <!-- UPLOAD CARD -->
+    <div class="upload-grid">
+      <div class="upload-card" onclick="triggerUpload('file-lidice1')" id="upload-lidice1">
+        <input type="file" id="file-lidice1" accept=".xlsx,.csv,.txt,.docx" onchange="handleSiteUpload(this,'lidice1')"/>
+        <div class="upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+        <h4>Cargar datos — Lidice 1</h4>
+        <p>Archivo con consumo eléctrico y estado de racks del sitio Lidice 1</p>
+        <div class="upload-formats"><span class="format-tag">.xlsx</span><span class="format-tag">.csv</span><span class="format-tag">.txt</span><span class="format-tag">.docx</span></div>
+        <div class="upload-status" id="status-lidice1"></div>
+      </div>
+    </div>
+
+    <!-- DATA TABLE LIDICE 1 -->
+    <div class="chart-card" style="margin-top:16px">
+      <div class="chart-header"><div><div class="chart-title">Datos Cargados — Lidice 1</div><div class="chart-subtitle" id="table-subtitle-lidice1">Sin datos cargados</div></div></div>
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>Cliente</th><th>Piso</th><th>Rack</th><th>Tipo Rack</th><th>Cto A</th><th>Cto B</th><th>A (amp)</th><th>B (amp)</th><th>TOTAL (amp)</th></tr></thead>
+          <tbody id="tabla-lidice1"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIDICE 2 CONTENT -->
+  <div class="site-content" id="site-lidice2">
+    <div class="site-indicator lidice2">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12l2 2 4-4"/></svg>
+      Sitio Lidice 2
+    </div>
+
+    <!-- SUMMARY KPIs -->
+    <div class="site-upload-summary">
+      <div class="site-stat"><div class="val" id="s2-total">0</div><div class="lbl">Total Racks</div></div>
+      <div class="site-stat"><div class="val" id="s2-exc">0</div><div class="lbl">Racks Exclusivos</div></div>
+      <div class="site-stat"><div class="val" id="s2-comp">0</div><div class="lbl">Racks Compartidos</div></div>
+      <div class="site-stat"><div class="val" id="s2-amp">0 <small style="font-size:12px">A</small></div><div class="lbl">Total Amperaje</div></div>
+    </div>
+
+    <!-- UPLOAD CARD -->
+    <div class="upload-grid">
+      <div class="upload-card" onclick="triggerUpload('file-lidice2')" id="upload-lidice2">
+        <input type="file" id="file-lidice2" accept=".xlsx,.csv,.txt,.docx" onchange="handleSiteUpload(this,'lidice2')"/>
+        <div class="upload-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+        <h4>Cargar datos — Lidice 2</h4>
+        <p>Archivo con consumo eléctrico y estado de racks del sitio Lidice 2</p>
+        <div class="upload-formats"><span class="format-tag">.xlsx</span><span class="format-tag">.csv</span><span class="format-tag">.txt</span><span class="format-tag">.docx</span></div>
+        <div class="upload-status" id="status-lidice2"></div>
+      </div>
+    </div>
+
+    <!-- DATA TABLE LIDICE 2 -->
+    <div class="chart-card" style="margin-top:16px">
+      <div class="chart-header"><div><div class="chart-title">Datos Cargados — Lidice 2</div><div class="chart-subtitle" id="table-subtitle-lidice2">Sin datos cargados</div></div></div>
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead><tr><th>Cliente</th><th>Piso</th><th>Rack</th><th>Tipo Rack</th><th>Cto A</th><th>Cto B</th><th>A (amp)</th><th>B (amp)</th><th>TOTAL (amp)</th></tr></thead>
+          <tbody id="tabla-lidice2"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- FORMAT INFO -->
+  <div class="chart-card" style="margin-top:16px">
+    <div class="chart-header"><div><div class="chart-title">Formato de datos esperado</div><div class="chart-subtitle">Estructura de columnas en el archivo</div></div></div>
+    <div style="overflow-x:auto">
+      <table class="data-table" style="margin-top:8px">
+        <thead><tr><th>Columna</th><th>Descripción</th><th>Ejemplo</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">cliente</td><td>Nombre del cliente asignado al rack</td><td style="color:var(--accent-cyan)">Empresa ABC</td></tr>
+          <tr><td class="mono">piso</td><td>Piso/ubicación dentro del data center</td><td style="color:var(--accent-cyan)">Piso 2</td></tr>
+          <tr><td class="mono">rack</td><td>Identificador del rack</td><td style="color:var(--accent-orange)">R-201</td></tr>
+          <tr><td class="mono">tipo rack</td><td>Tipo de rack: exclusivo o compartido</td><td style="color:var(--accent-purple)">Exclusivo / Compartido</td></tr>
+          <tr><td class="mono">cto A</td><td>Nombre/descripción del circuito A</td><td style="color:var(--accent-teal)">Circuito A-1</td></tr>
+          <tr><td class="mono">cto B</td><td>Nombre/descripción del circuito B</td><td style="color:var(--accent-teal)">Circuito B-1</td></tr>
+          <tr><td class="mono">A (amp)</td><td>Amperaje medido en circuito A</td><td style="color:var(--accent-yellow)">12.5</td></tr>
+          <tr><td class="mono">B (amp)</td><td>Amperaje medido en circuito B</td><td style="color:var(--accent-yellow)">8.3</td></tr>
+          <tr><td class="mono">TOTAL (amp)</td><td>Amperaje total (A + B)</td><td style="color:var(--accent-pink)">20.8</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION: METRICAS -->
+<div class="section" id="sec-metricas">
+  <div class="filters-bar">
+    <div class="filter-group"><label>Sitio</label><select id="filtroSitio"><option value="todos">Ambos sitios</option><option value="lidice1">Lidice 1</option><option value="lidice2">Lidice 2</option></select></div>
+    <div class="filter-group"><label>Tipo Rack</label><select id="filtroTipoRack"><option value="todos">Todos</option><option value="exclusivo">Exclusivo</option><option value="compartido">Compartido</option></select></div>
+    <div class="filter-group"><label>Cliente</label><select id="filtroRackCliente"><option value="todos">Todos</option></select></div>
+    <div class="filter-group"><label>Desde (Día)</label><input type="number" id="filtroDiaDesde" min="1" max="31" placeholder="Día"/></div>
+    <div class="filter-group"><label>Desde (Mes)</label><select id="filtroMesDesde"><option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select></div>
+    <div class="filter-group"><label>Desde (Año)</label><input type="number" id="filtroAnioDesde" value="2025" min="2020" max="2030"/></div>
+    <div class="filter-group"><label>Hasta (Día)</label><input type="number" id="filtroDiaHasta" min="1" max="31" placeholder="Día"/></div>
+    <div class="filter-group"><label>Hasta (Mes)</label><select id="filtroMesHasta"><option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option><option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option><option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12" selected>Diciembre</option></select></div>
+    <div class="filter-group"><label>Hasta (Año)</label><input type="number" id="filtroAnioHasta" value="2026" min="2020" max="2030"/></div>
+    <button class="btn btn-cyan" onclick="applyFilters()">Aplicar Filtros</button>
+    <button class="btn btn-outline" onclick="resetFilters()">Limpiar</button>
+  </div>
+  <div class="charts-grid">
+    <div class="chart-card full">
+      <div class="chart-header"><div><div class="chart-title">Métrica Mensual — Últimos 12 meses</div><div class="chart-subtitle" id="metricasSubtitle">Consumo por rack exclusivo</div></div></div>
+      <div class="chart-container" id="chartMetricasMensual" style="height:350px"></div>
+    </div>
+    <div class="chart-card full">
+      <div class="chart-header"><div><div class="chart-title">Métrica Mes en Curso — Detalle Diario</div><div class="chart-subtitle" id="metricasDiarioSubtitle">Consumo diario del mes actual</div></div></div>
+      <div class="chart-container" id="chartMetricasDiario" style="height:300px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION: INFORMES PDF -->
+<div class="section" id="sec-informes">
+  <div class="pdf-section">
+    <h3>Generación de Informes PDF</h3>
+    <p class="desc">Seleccione el tipo de informe y los parámetros para generar el reporte en formato PDF.</p>
+    <div class="filters-bar" style="margin-bottom:20px">
+      <div class="filter-group"><label>Tipo Rack</label><select id="pdfTipoRack"><option value="todos">Todos</option><option value="exclusivo">Exclusivo</option><option value="compartido">Compartido</option></select></div>
+      <div class="filter-group"><label>Asignación Rack</label><select id="pdfRack"><option value="todos">Todos los racks</option></select></div>
+      <div class="filter-group"><label>Cliente</label><select id="pdfCliente"><option value="todos">Todos los clientes</option></select></div>
+      <div class="filter-group"><label>Período Desde</label><input type="date" id="pdfDesde"/></div>
+      <div class="filter-group"><label>Período Hasta</label><input type="date" id="pdfHasta"/></div>
+    </div>
+    <div class="pdf-options" style="margin-bottom:20px">
+      <div class="pdf-opt selected" onclick="selectPdfType(this,'general')" data-type="general">
+        <h5>Informe General</h5>
+        <p>Resumen completo con todos los KPIs, gráficos de consumo y estado de racks</p>
+      </div>
+      <div class="pdf-opt" onclick="selectPdfType(this,'rack')" data-type="rack">
+        <h5>Informe por Rack</h5>
+        <p>Detalle individual de rack con métricas de consumo y ocupación</p>
+      </div>
+      <div class="pdf-opt" onclick="selectPdfType(this,'cliente')" data-type="cliente">
+        <h5>Informe por Cliente</h5>
+        <p>Consumo y asignaciones del cliente específico</p>
+      </div>
+      <div class="pdf-opt" onclick="selectPdfType(this,'metricas')" data-type="metricas">
+        <h5>Informe de Métricas</h5>
+        <p>Métricas mensuales y diarias con rango de fechas seleccionado</p>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px">
+      <button class="btn btn-pdf" onclick="generatePDF()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Generar Informe PDF
+      </button>
+      <button class="btn btn-outline" onclick="previewPDF()">Vista Previa</button>
+    </div>
+  </div>
+</div>
+
+</div>
+</main>
+<script>
+/* ============ GLOBAL STATE ============ */
+const STATE = {
+  sites: { lidice1: [], lidice2: [] },
+  currentSite: 'all',
+  selectedPdfType: 'general',
+  charts: {},
+  rackSiteFilter: { exc: 'all', comp: 'all' },
+  autoRefreshInterval: null,
+  syncStatus: 'idle' // idle, saving, loading, error
+};
+
+/* ============ DATA PERSISTENCE ============ */
+const API_BASE = '/api';
+
+// Save data to server
+async function saveDataToServer() {
+  try {
+    updateSyncStatus('saving');
+    const response = await fetch(`${API_BASE}/data`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        lidice1: STATE.sites.lidice1,
+        lidice2: STATE.sites.lidice2
+      })
+    });
+    
+    if (!response.ok) throw new Error('Server error');
+    const result = await response.json();
+    
+    // Update last update time
+    if (result.metadata && result.metadata.lastUpdate) {
+      document.getElementById('lastUpdate').textContent = 
+        new Date(result.metadata.lastUpdate).toLocaleTimeString('es-CL');
+    }
+    
+    // Also save to localStorage as backup
+    localStorage.setItem('dashboardData', JSON.stringify({
+      lidice1: STATE.sites.lidice1,
+      lidice2: STATE.sites.lidice2,
+      savedAt: new Date().toISOString()
+    }));
+    
+    updateSyncStatus('idle');
+    console.log('Data saved to server');
+    return true;
+  } catch (err) {
+    console.error('Error saving data:', err);
+    updateSyncStatus('error');
+    return false;
+  }
+}
+
+// Load data from server
+async function loadDataFromServer() {
+  try {
+    updateSyncStatus('loading');
+    const response = await fetch(`${API_BASE}/data`);
+    if (!response.ok) throw new Error('Server error');
+    const result = await response.json();
+    
+    STATE.sites.lidice1 = result.lidice1.data || [];
+    STATE.sites.lidice2 = result.lidice2.data || [];
+    
+    // Update UI
+    updateSiteSummary('lidice1');
+    updateSiteSummary('lidice2');
+    updateSiteTable('lidice1');
+    updateSiteTable('lidice2');
+    updateKPIs();
+    populateFilterDropdowns();
+    renderAllCharts();
+    
+    // Update last update time
+    if (result.metadata && result.metadata.lastUpdate) {
+      document.getElementById('lastUpdate').textContent = 
+        new Date(result.metadata.lastUpdate).toLocaleTimeString('es-CL');
+    }
+    
+    updateSyncStatus('idle');
+    console.log('Data loaded from server');
+    return true;
+  } catch (err) {
+    console.error('Error loading data:', err);
+    updateSyncStatus('error');
+    return false;
+  }
+}
+
+// Load from localStorage fallback
+function loadFromLocalStorage() {
+  try {
+    const saved = localStorage.getItem('dashboardData');
+    if (saved) {
+      const data = JSON.parse(saved);
+      STATE.sites.lidice1 = data.lidice1 || [];
+      STATE.sites.lidice2 = data.lidice2 || [];
+      
+      updateSiteSummary('lidice1');
+      updateSiteSummary('lidice2');
+      updateSiteTable('lidice1');
+      updateSiteTable('lidice2');
+      updateKPIs();
+      populateFilterDropdowns();
+      renderAllCharts();
+      
+      if (data.savedAt) {
+        document.getElementById('lastUpdate').textContent = 
+          new Date(data.savedAt).toLocaleTimeString('es-CL');
+      }
+      console.log('Data loaded from localStorage');
+      return true;
+    }
+  } catch (err) {
+    console.error('Error loading from localStorage:', err);
+  }
+  return false;
+}
+
+// Update sync status indicator
+function updateSyncStatus(status) {
+  STATE.syncStatus = status;
+  const indicator = document.getElementById('syncIndicator');
+  const statusText = document.getElementById('syncStatus');
+  
+  indicator.classList.remove('saving', 'error');
+  
+  switch (status) {
+    case 'saving':
+      indicator.classList.add('saving');
+      statusText.textContent = 'Guardando...';
+      break;
+    case 'loading':
+      statusText.textContent = 'Cargando...';
+      break;
+    case 'error':
+      indicator.classList.add('error');
+      statusText.textContent = 'Error de conexión';
+      break;
+    default:
+      statusText.textContent = 'Sincronizado';
+  }
+}
+
+// Start auto-refresh every 3 minutes
+function startAutoRefresh() {
+  if (STATE.autoRefreshInterval) {
+    clearInterval(STATE.autoRefreshInterval);
+  }
+  
+  // Refresh every 3 minutes (180000 ms)
+  STATE.autoRefreshInterval = setInterval(async () => {
+    console.log('Auto-refresh: loading data from server');
+    await loadDataFromServer();
+  }, 180000); // 3 minutes
+  
+  console.log('Auto-refresh started (every 3 minutes)');
+}
+
+// Save data immediately after upload
+async function saveAfterUpload() {
+  // Small delay to ensure state is updated
+  setTimeout(async () => {
+    await saveDataToServer();
+  }, 100);
+}
+
+/* ============ NAVIGATION ============ */
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => {
+    const sec = item.dataset.section;
+    if (sec) navigateTo(sec);
+  });
+});
+function navigateTo(section) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  const navItem = document.querySelector(`.nav-item[data-section="${section}"]`);
+  if (navItem) navItem.classList.add('active');
+  const secEl = document.getElementById('sec-' + section);
+  if (secEl) secEl.classList.add('active');
+  const titles = {
+    dashboard: ['Dashboard General', 'Resumen operativo del data center'],
+    consumo: ['Consumo Eléctrico', 'Análisis detallado de consumo por rack'],
+    'rack-exc': ['Racks Exclusivos', 'Ocupación y disponibilidad racks exclusivos'],
+    'rack-comp': ['Racks Compartidos', 'Ocupación y disponibilidad racks compartidos'],
+    carga: ['Carga de Archivos', 'Importar datos para el dashboard'],
+    metricas: ['Métricas', 'Consultas y filtros avanzados'],
+    informes: ['Informes PDF', 'Generación de reportes']
+  };
+  const t = titles[section] || ['Dashboard', ''];
+  document.getElementById('pageTitle').textContent = t[0];
+  document.getElementById('pageSubtitle').textContent = t[1];
+  setTimeout(() => { renderAllCharts(); }, 100);
+}
+
+/* ============ FILE UPLOAD ============ */
+function triggerUpload(id) { document.getElementById(id).click(); }
+
+async function handleSiteUpload(input, site) {
+  const file = input.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('status-' + site);
+  statusEl.style.display = 'block';
+  statusEl.textContent = 'Procesando...';
+  try {
+    let data = [];
+    const ext = file.name.split('.').pop().toLowerCase();
+    if (ext === 'xlsx') {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      data = XLSX.utils.sheet_to_json(ws);
+    } else if (ext === 'csv' || ext === 'txt') {
+      const text = await file.text();
+      const sep = text.includes(';') ? ';' : text.includes('\t') ? '\t' : ',';
+      data = parseCSV(text, sep);
+    } else if (ext === 'docx') {
+      const buf = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer: buf });
+      const text = result.value;
+      const sep = text.includes('\t') ? '\t' : text.includes(';') ? ';' : ',';
+      data = parseCSV(text, sep);
+    }
+    // Normalize keys: map column names to standard keys
+    data = data.map(row => normalizeRow(row));
+    STATE.sites[site] = data;
+    statusEl.textContent = '✓ ' + data.length + ' racks cargados';
+    statusEl.style.color = 'var(--accent-teal)';
+    document.getElementById('upload-' + site).classList.add('has-data');
+    updateSiteSummary(site);
+    updateSiteTable(site);
+    updateKPIs();
+    populateFilterDropdowns();
+    renderAllCharts();
+    
+    // Save to server automatically
+    await saveAfterUpload();
+  } catch (e) {
+    statusEl.textContent = '✗ Error: ' + e.message;
+    statusEl.style.color = 'var(--danger)';
+  }
+}
+
+function normalizeRow(row) {
+  // Accept various column name formats and normalize
+  const n = {};
+  for (const [k, v] of Object.entries(row)) {
+    const kl = k.toLowerCase().trim();
+    if (kl === 'cliente' || kl === 'client') n.cliente = v;
+    else if (kl === 'piso' || kl === 'floor') n.piso = v;
+    else if (kl === 'rack' || kl === 'rack_id' || kl === 'rack id') n.rack = v;
+    else if (kl.includes('tipo') && kl.includes('rack')) n.tipo_rack = String(v).toLowerCase().includes('comp') ? 'compartido' : 'exclusivo';
+    else if (kl.includes('cto') && kl.includes('a') && !kl.includes('amp')) n.cto_a = v;
+    else if (kl.includes('cto') && kl.includes('b') && !kl.includes('amp')) n.cto_b = v;
+    else if (kl === 'a (amp)' || kl === 'a_amp' || kl === 'a amp' || kl === 'a(amp)' || kl === 'amp a') n.a_amp = Number(v) || 0;
+    else if (kl === 'b (amp)' || kl === 'b_amp' || kl === 'b amp' || kl === 'b(amp)' || kl === 'amp b') n.b_amp = Number(v) || 0;
+    else if (kl.includes('total') && (kl.includes('amp') || kl.includes('total'))) n.total_amp = Number(v) || 0;
+    else n[k] = v; // keep other columns as-is
+  }
+  // Auto-calc total if missing
+  if (!n.total_amp && (n.a_amp || n.b_amp)) n.total_amp = (n.a_amp || 0) + (n.b_amp || 0);
+  // Set defaults
+  if (!n.tipo_rack) n.tipo_rack = 'exclusivo';
+  return n;
+}
+
+function parseCSV(text, sep) {
+  const lines = text.trim().split('\n').filter(l => l.trim());
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(sep).map(h => h.trim().replace(/"/g, ''));
+  return lines.slice(1).map(line => {
+    const vals = line.split(sep).map(v => v.trim().replace(/"/g, ''));
+    const obj = {};
+    headers.forEach((h, i) => { obj[h] = isNaN(vals[i]) || vals[i] === '' ? vals[i] : Number(vals[i]); });
+    return obj;
+  });
+}
+
+/* ============ SITE SWITCHING ============ */
+function switchSite(site) {
+  document.querySelectorAll('#sec-carga .site-tab').forEach(t => t.classList.remove('active'));
+  document.querySelector(`#sec-carga .site-tab[data-site="${site}"]`).classList.add('active');
+  document.querySelectorAll('#sec-carga .site-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('site-' + site).classList.add('active');
+}
+
+function switchRackSite(type, site, el) {
+  const section = type === 'exc' ? 'sec-rack-exc' : 'sec-rack-comp';
+  document.querySelectorAll('#' + section + ' .site-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  STATE.rackSiteFilter[type] = site;
+  updateRackSection(type);
+}
+
+/* ============ SITE SUMMARY ============ */
+function updateSiteSummary(site) {
+  const data = STATE.sites[site];
+  const num = site === 'lidice1' ? '1' : '2';
+  const total = data.length;
+  const exc = data.filter(r => (r.tipo_rack||'').includes('exc')).length;
+  const comp = data.filter(r => (r.tipo_rack||'').includes('comp')).length;
+  const totalAmp = data.reduce((s, r) => s + (Number(r.total_amp) || 0), 0);
+  document.getElementById('s' + num + '-total').textContent = total;
+  document.getElementById('s' + num + '-exc').textContent = exc;
+  document.getElementById('s' + num + '-comp').textContent = comp;
+  document.getElementById('s' + num + '-amp').innerHTML = totalAmp.toFixed(1) + ' <small style="font-size:12px">A</small>';
+}
+
+function updateSiteTable(site) {
+  const data = STATE.sites[site];
+  const num = site === 'lidice1' ? '1' : '2';
+  const tbody = document.getElementById('tabla-' + site);
+  const subtitle = document.getElementById('table-subtitle-' + site);
+  if (!tbody) return;
+  if (data.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:30px">Sin datos cargados</td></tr>';
+    subtitle.textContent = 'Sin datos cargados';
+    return;
+  }
+  subtitle.textContent = data.length + ' racks registrados';
+  tbody.innerHTML = data.map(r => {
+    const totalAmp = Number(r.total_amp) || 0;
+    const color = totalAmp > 20 ? 'var(--danger)' : totalAmp > 12 ? 'var(--accent-yellow)' : 'var(--accent-teal)';
+    return `<tr>
+      <td>${r.cliente || '—'}</td>
+      <td>${r.piso || '—'}</td>
+      <td class="mono">${r.rack || '—'}</td>
+      <td><span style="color:${(r.tipo_rack||'').includes('comp')?'var(--accent-purple)':'var(--accent-orange)'}">${r.tipo_rack || '—'}</span></td>
+      <td>${r.cto_a || '—'}</td>
+      <td>${r.cto_b || '—'}</td>
+      <td class="mono">${(Number(r.a_amp)||0).toFixed(1)}</td>
+      <td class="mono">${(Number(r.b_amp)||0).toFixed(1)}</td>
+      <td class="mono" style="color:${color};font-weight:600">${totalAmp.toFixed(1)}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ============ KPI UPDATES ============ */
+function getAllData(siteFilter) {
+  // Returns data filtered by site
+  if (siteFilter === 'lidice1') return STATE.sites.lidice1;
+  if (siteFilter === 'lidice2') return STATE.sites.lidice2;
+  return [...STATE.sites.lidice1, ...STATE.sites.lidice2];
+}
+
+function updateKPIs() {
+  const all = getAllData('all');
+  const l1 = STATE.sites.lidice1;
+  const l2 = STATE.sites.lidice2;
+  const totalRacks = all.length;
+  const totalAmp = all.reduce((s, r) => s + (Number(r.total_amp) || 0), 0);
+  const excAll = all.filter(r => (r.tipo_rack||'').includes('exc'));
+  const compAll = all.filter(r => (r.tipo_rack||'').includes('comp'));
+  // Consider racks with amp > 0 as "occupied"
+  const excOcup = excAll.filter(r => (Number(r.total_amp)||0) > 0).length;
+  const compOcup = compAll.filter(r => (Number(r.total_amp)||0) > 0).length;
+  const excTotal = excAll.length;
+  const compTotal = compAll.length;
+  const excDisp = excTotal - excOcup;
+  const compDisp = compTotal - compOcup;
+  const ocupGlobal = totalRacks > 0 ? Math.round(((excOcup + compOcup) / totalRacks) * 100) : 0;
+  const excPct = excTotal > 0 ? Math.round((excOcup / excTotal) * 100) : 0;
+  const compPct = compTotal > 0 ? Math.round((compOcup / compTotal) * 100) : 0;
+
+  // Dashboard KPIs
+  document.getElementById('kpiConsumo').innerHTML = totalAmp.toFixed(1) + ' <small style="font-size:14px">A</small>';
+  document.getElementById('kpiOcupExc').textContent = excPct + '%';
+  document.getElementById('kpiOcupExcDetail').textContent = excOcup + ' / ' + excTotal + ' racks';
+  document.getElementById('kpiOcupComp').textContent = compPct + '%';
+  document.getElementById('kpiOcupCompDetail').textContent = compOcup + ' / ' + compTotal + ' racks';
+  document.getElementById('kpiDispExc').textContent = excDisp;
+  document.getElementById('kpiDispComp').textContent = compDisp;
+  const totalAll = excTotal + compTotal;
+  document.getElementById('kpiDispExcChange').textContent = totalAll > 0 ? Math.round((excDisp / totalAll) * 100) + '% del total' : '0%';
+  document.getElementById('kpiDispCompChange').textContent = totalAll > 0 ? Math.round((compDisp / totalAll) * 100) + '% del total' : '0%';
+
+  // Status bar
+  document.getElementById('totalRacks').textContent = totalRacks;
+  document.getElementById('totalAmp').textContent = totalAmp.toFixed(1) + ' A';
+  document.getElementById('ocupGlobal').textContent = ocupGlobal + '%';
+  const siteLabel = STATE.currentSite === 'lidice1' ? 'Lidice 1' : STATE.currentSite === 'lidice2' ? 'Lidice 2' : 'Ambos';
+  document.getElementById('siteActive').textContent = siteLabel;
+
+  // Sidebar badges
+  document.getElementById('badge-exc').textContent = excTotal;
+  document.getElementById('badge-comp').textContent = compTotal;
+
+  // Update rack sections
+  updateRackSection('exc');
+  updateRackSection('comp');
+}
+
+function updateRackSection(type) {
+  const siteFilter = STATE.rackSiteFilter[type];
+  const all = getAllData(siteFilter);
+  const data = all.filter(r => {
+    if (type === 'exc') return (r.tipo_rack||'').includes('exc');
+    return (r.tipo_rack||'').includes('comp');
+  });
+  const total = data.length;
+  const ocup = data.filter(r => (Number(r.total_amp)||0) > 0).length;
+  const disp = total - ocup;
+  const totalAmp = data.reduce((s, r) => s + (Number(r.total_amp) || 0), 0);
+  const prefix = type === 'exc' ? 'Exc' : 'Comp';
+  document.getElementById('kpi' + prefix + 'Total').textContent = total;
+  document.getElementById('kpi' + prefix + 'Ocup').textContent = ocup;
+  document.getElementById('kpi' + prefix + 'Disp').textContent = disp;
+  document.getElementById('kpi' + prefix + 'Amp').innerHTML = totalAmp.toFixed(1) + ' <small style="font-size:13px">A</small>';
+
+  // Update table
+  const tbodyId = type === 'exc' ? 'tablaExcBody' : 'tablaCompBody';
+  const tbody = document.getElementById(tbodyId);
+  if (tbody) {
+    if (data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:30px">Sin datos en este filtro</td></tr>';
+    } else {
+      const siteName = (r) => {
+        if (STATE.sites.lidice1.includes(r)) return 'Lidice 1';
+        if (STATE.sites.lidice2.includes(r)) return 'Lidice 2';
+        return '—';
+      };
+      tbody.innerHTML = data.map(r => {
+        const sn = siteName(r);
+        const totalAmp = Number(r.total_amp) || 0;
+        const color = totalAmp > 20 ? 'var(--danger)' : totalAmp > 12 ? 'var(--accent-yellow)' : 'var(--accent-teal)';
+        return `<tr>
+          <td><span style="color:${sn==='Lidice 1'?'var(--accent-cyan)':'var(--accent-purple)'}">${sn}</span></td>
+          <td>${r.cliente || '—'}</td>
+          <td>${r.piso || '—'}</td>
+          <td class="mono">${r.rack || '—'}</td>
+          <td>${r.cto_a || '—'}</td>
+          <td>${r.cto_b || '—'}</td>
+          <td class="mono">${(Number(r.a_amp)||0).toFixed(1)}</td>
+          <td class="mono">${(Number(r.b_amp)||0).toFixed(1)}</td>
+          <td class="mono" style="color:${color};font-weight:600">${totalAmp.toFixed(1)}</td>
+        </tr>`;
+      }).join('');
+    }
+  }
+}
+
+function populateFilterDropdowns() {
+  const all = getAllData('all');
+  const clients = [...new Set(all.map(r => r.cliente).filter(Boolean))];
+  const selRC = document.getElementById('filtroRackCliente');
+  selRC.innerHTML = '<option value="todos">Todos</option>' + clients.map(c => `<option value="${c}">${c}</option>`).join('');
+  // PDF dropdowns
+  const racks = [...new Set(all.map(r => r.rack).filter(Boolean))];
+  const selPR = document.getElementById('pdfRack');
+  if (selPR) selPR.innerHTML = '<option value="todos">Todos los racks</option>' + racks.map(r => `<option value="${r}">${r}</option>`).join('');
+  const selPC = document.getElementById('pdfCliente');
+  if (selPC) selPC.innerHTML = '<option value="todos">Todos los clientes</option>' + clients.map(c => `<option value="${c}">${c}</option>`).join('');
+}
+
+/* ============ CHART RENDERING ============ */
+const EC_THEME = {
+  textStyle: { fontFamily: 'Plus Jakarta Sans, sans-serif', color: '#8892a8' },
+  title: { textStyle: { color: '#f0f4ff' } },
+  tooltip: { backgroundColor: '#1a2035', borderColor: '#2a3550', textStyle: { color: '#f0f4ff', fontSize: 12 } },
+};
+
+function initChart(id) {
+  let c = STATE.charts[id];
+  if (c) { c.dispose(); }
+  const el = document.getElementById(id);
+  if (!el) return null;
+  c = echarts.init(el, null, { renderer: 'svg' });
+  STATE.charts[id] = c;
+  return c;
+}
+
+function getMonthLabels() {
+  const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+  const now = new Date();
+  const labels = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    labels.push(months[d.getMonth()] + ' ' + String(d.getFullYear()).slice(2));
+  }
+  return labels;
+}
+
+function generateSampleData(n, base, variance) {
+  return Array.from({ length: n }, () => Math.round(base + (Math.random() - 0.5) * variance));
+}
+
+function renderChart(id, option) {
+  const c = initChart(id);
+  if (c) c.setOption(option);
+}
+
+function renderAllCharts() {
+  const labels = getMonthLabels();
+  const all = getAllData('all');
+  const exc = all.filter(r => (r.tipo_rack||'').includes('exc'));
+  const comp = all.filter(r => (r.tipo_rack||'').includes('comp'));
+
+  // Compute monthly amp data (use total_amp as measure)
+  const ampExc = exc.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+  const ampComp = comp.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+
+  // Dashboard: Consumo Mensual (bar for exc + line for comp) - sample data if empty
+  const monthlyExc = all.length > 0 ? distributeMonthly(ampExc, 12, 0.6) : generateSampleData(12, 120, 80);
+  const monthlyComp = all.length > 0 ? distributeMonthly(ampComp, 12, 0.4) : generateSampleData(12, 80, 50);
+  renderChart('chartConsumoMensual', {
+    ...EC_THEME, grid: { top: 40, right: 20, bottom: 30, left: 50 },
+    xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 10 } },
+    yAxis: { type: 'value', name: 'Amp', nameTextStyle: { color: '#5a6478' }, axisLine: { show: false }, splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478', fontSize: 10 } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [
+      { name: 'Exclusivos', type: 'bar', data: monthlyExc, barWidth: '45%', itemStyle: { borderRadius: [4,4,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#ff6b35'},{offset:1,color:'#cc4400'}]) } },
+      { name: 'Compartidos', type: 'line', data: monthlyComp, smooth: true, symbol: 'none', lineStyle: { color: '#a855f7', width: 2.5 }, areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(168,85,247,0.2)'},{offset:1,color:'rgba(168,85,247,0)'}]) } }
+    ],
+    legend: { data: ['Exclusivos','Compartidos'], textStyle: { color: '#8892a8', fontSize: 10 }, top: 5, right: 10 }
+  });
+
+  // Dashboard: Ocupación gauges
+  const excTotal = exc.length || 0;
+  const excOcup = exc.filter(r => (Number(r.total_amp)||0) > 0).length || 0;
+  const compTotal = comp.length || 0;
+  const compOcup = comp.filter(r => (Number(r.total_amp)||0) > 0).length || 0;
+  const excPct = excTotal > 0 ? Math.round((excOcup/excTotal)*100) : 0;
+  const compPct = compTotal > 0 ? Math.round((compOcup/compTotal)*100) : 0;
+  renderChart('chartOcupacion', {
+    ...EC_THEME,
+    tooltip: { ...EC_THEME.tooltip, trigger: 'item' },
+    series: [
+      { type: 'gauge', center: ['30%','55%'], radius: '70%', startAngle: 200, endAngle: -20, min: 0, max: 100,
+        axisLine: { lineStyle: { width: 18, color: [[excPct/100,'#ff6b35'],[1,'#2a3550']] } },
+        pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+        detail: { formatter: excPct+'%\nExclusivos', fontSize: 13, color: '#f0f4ff', offsetCenter: [0,0], lineHeight: 20 },
+        data: [{ value: excPct }]
+      },
+      { type: 'gauge', center: ['70%','55%'], radius: '70%', startAngle: 200, endAngle: -20, min: 0, max: 100,
+        axisLine: { lineStyle: { width: 18, color: [[compPct/100,'#a855f7'],[1,'#2a3550']] } },
+        pointer: { show: false }, axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+        detail: { formatter: compPct+'%\nCompartidos', fontSize: 13, color: '#f0f4ff', offsetCenter: [0,0], lineHeight: 20 },
+        data: [{ value: compPct }]
+      }
+    ]
+  });
+
+  // Dashboard: Distribución consumo (pie) - based on total_amp
+  const ampTotal = ampExc + ampComp || 1;
+  renderChart('chartDistConsumo', {
+    ...EC_THEME,
+    tooltip: { ...EC_THEME.tooltip, trigger: 'item', formatter: '{b}: {c} A ({d}%)' },
+    series: [{ type: 'pie', radius: ['45%','70%'], center: ['50%','55%'],
+      label: { color: '#8892a8', fontSize: 11, formatter: '{b}\n{d}%' },
+      data: [
+        { value: ampExc, name: 'Exclusivos', itemStyle: { color: '#ff6b35' } },
+        { value: ampComp, name: 'Compartidos', itemStyle: { color: '#a855f7' } }
+      ]
+    }]
+  });
+
+  // Dashboard: Disponibilidad stacked bar
+  renderChart('chartDisponibilidad', {
+    ...EC_THEME, grid: { top: 30, right: 20, bottom: 30, left: 60 },
+    xAxis: { type: 'category', data: ['Exclusivos','Compartidos'], axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8' } },
+    yAxis: { type: 'value', axisLine: { show: false }, splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    legend: { data: ['Ocupados (con consumo)','Disponibles'], textStyle: { color: '#8892a8', fontSize: 10 }, top: 0 },
+    series: [
+      { name: 'Ocupados (con consumo)', type: 'bar', stack: 'total', data: [excOcup, compOcup], itemStyle: { color: '#00e5a0' } },
+      { name: 'Disponibles', type: 'bar', stack: 'total', data: [excTotal-excOcup, compTotal-compOcup], itemStyle: { color: '#00c9ff', borderRadius: [4,4,0,0] } }
+    ]
+  });
+
+  // RACKS EXCLUSIVOS CHARTS
+  renderExcCharts(exc);
+  // RACKS COMPARTIDOS CHARTS
+  renderCompCharts(comp);
+  // CONSUMO SECTION CHARTS
+  renderConsumoSectionCharts(all, labels);
+  // METRICAS CHARTS
+  renderMetricasCharts(labels, all);
+  // CONSUMO TABLE
+  updateConsumoTable(all);
+}
+
+function distributeMonthly(total, months, factor) {
+  // Distribute a total across 12 months with some variance
+  const weights = [0.7,0.75,0.85,0.9,0.95,1,1.05,1.1,0.95,0.85,0.8,0.75];
+  const sumW = weights.reduce((a,b) => a+b, 0);
+  return weights.map(w => Math.round((total * factor * w / sumW) * (0.85 + Math.random()*0.3)));
+}
+
+function renderExcCharts(exc) {
+  const siteFilter = STATE.rackSiteFilter.exc;
+  const data = siteFilter === 'all' ? exc :
+    (siteFilter === 'lidice1' ? STATE.sites.lidice1 : STATE.sites.lidice2).filter(r => (r.tipo_rack||'').includes('exc'));
+
+  // Amp by rack
+  const top = data.slice(0, 12);
+  renderChart('chartExcAmp', {
+    ...EC_THEME, grid: { top: 10, right: 20, bottom: 30, left: 70 },
+    xAxis: { type: 'category', data: top.map(r => r.rack || '—'), axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 10 } },
+    yAxis: { type: 'value', name: 'Amp', nameTextStyle: { color: '#5a6478' }, splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [{ type: 'bar', data: top.map(r => Number(r.total_amp)||0), barWidth: '55%', itemStyle: { borderRadius: [4,4,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#ff6b35'},{offset:1,color:'#cc4400'}]) },
+      label: { show: true, position: 'top', color: '#8892a8', fontSize: 9, fontFamily: 'JetBrains Mono', formatter: p => p.value.toFixed(1) }
+    }]
+  });
+
+  // Circuit A vs B
+  renderChart('chartExcAB', {
+    ...EC_THEME, grid: { top: 30, right: 20, bottom: 30, left: 50 },
+    legend: { data: ['Circuito A','Circuito B'], textStyle: { color: '#8892a8', fontSize: 10 }, top: 0 },
+    xAxis: { type: 'category', data: top.map(r => r.rack || '—'), axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 9 } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [
+      { name: 'Circuito A', type: 'bar', data: top.map(r => Number(r.a_amp)||0), itemStyle: { color: '#00c9ff' } },
+      { name: 'Circuito B', type: 'bar', data: top.map(r => Number(r.b_amp)||0), itemStyle: { color: '#fbbf24' } }
+    ]
+  });
+}
+
+function renderCompCharts(comp) {
+  const siteFilter = STATE.rackSiteFilter.comp;
+  const data = siteFilter === 'all' ? comp :
+    (siteFilter === 'lidice1' ? STATE.sites.lidice1 : STATE.sites.lidice2).filter(r => (r.tipo_rack||'').includes('comp'));
+
+  const top = data.slice(0, 12);
+  renderChart('chartCompAmp', {
+    ...EC_THEME, grid: { top: 10, right: 20, bottom: 30, left: 70 },
+    xAxis: { type: 'category', data: top.map(r => r.rack || '—'), axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 10 } },
+    yAxis: { type: 'value', name: 'Amp', nameTextStyle: { color: '#5a6478' }, splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [{ type: 'bar', data: top.map(r => Number(r.total_amp)||0), barWidth: '55%', itemStyle: { borderRadius: [4,4,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#a855f7'},{offset:1,color:'#7722cc'}]) },
+      label: { show: true, position: 'top', color: '#8892a8', fontSize: 9, fontFamily: 'JetBrains Mono', formatter: p => p.value.toFixed(1) }
+    }]
+  });
+
+  renderChart('chartCompAB', {
+    ...EC_THEME, grid: { top: 30, right: 20, bottom: 30, left: 50 },
+    legend: { data: ['Circuito A','Circuito B'], textStyle: { color: '#8892a8', fontSize: 10 }, top: 0 },
+    xAxis: { type: 'category', data: top.map(r => r.rack || '—'), axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 9 } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [
+      { name: 'Circuito A', type: 'bar', data: top.map(r => Number(r.a_amp)||0), itemStyle: { color: '#00e5a0' } },
+      { name: 'Circuito B', type: 'bar', data: top.map(r => Number(r.b_amp)||0), itemStyle: { color: '#ec4899' } }
+    ]
+  });
+}
+
+function renderMetricasCharts(labels, allData) {
+  const siteFilter = document.getElementById('filtroSitio').value;
+  const tipoFilter = document.getElementById('filtroTipoRack').value;
+  const clienteFilter = document.getElementById('filtroRackCliente').value;
+
+  let data = getAllData(siteFilter);
+  if (tipoFilter === 'exclusivo') data = data.filter(r => (r.tipo_rack||'').includes('exc'));
+  if (tipoFilter === 'compartido') data = data.filter(r => (r.tipo_rack||'').includes('comp'));
+  if (clienteFilter !== 'todos') data = data.filter(r => r.cliente === clienteFilter);
+
+  const totalAmp = data.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+  const subtitle = `Filtros: ${siteFilter==='todos'?'Ambos sitios':siteFilter==='lidice1'?'Lidice 1':'Lidice 2'} | ${tipoFilter} | ${clienteFilter}`;
+  document.getElementById('metricasSubtitle').textContent = subtitle + ' | Total: ' + totalAmp.toFixed(1) + ' A';
+
+  // Monthly chart (distribute total across 12 months)
+  const monthlyData = data.length > 0 ? distributeMonthly(totalAmp, 12, 1) : generateSampleData(12, 100, 60);
+  renderChart('chartMetricasMensual', {
+    ...EC_THEME, grid: { top: 20, right: 20, bottom: 30, left: 60 },
+    xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 10 } },
+    yAxis: { type: 'value', name: 'Amp', nameTextStyle: { color: '#5a6478' }, splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [{ type: 'bar', data: monthlyData, barWidth: '40%', itemStyle: { borderRadius: [4,4,0,0], color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'#00c9ff'},{offset:1,color:'#0066aa'}]) } }]
+  });
+
+  // Daily chart for current month
+  const now = new Date();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth()+1, 0).getDate();
+  const dailyLabels = Array.from({length: daysInMonth}, (_, i) => String(i+1));
+  const avgPerDay = data.length > 0 ? totalAmp / daysInMonth : 5;
+  const dailyData = Array.from({length: daysInMonth}, () => Math.round((avgPerDay * (0.7 + Math.random()*0.6)) * 10) / 10);
+  renderChart('chartMetricasDiario', {
+    ...EC_THEME, grid: { top: 20, right: 20, bottom: 30, left: 50 },
+    xAxis: { type: 'category', data: dailyLabels, axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 10 } },
+    yAxis: { type: 'value', name: 'Amp', nameTextStyle: { color: '#5a6478' }, splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [{ type: 'line', data: dailyData, smooth: true, symbol: 'none', lineStyle: { color: '#00e5a0', width: 2 }, areaStyle: { color: new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:'rgba(0,229,160,0.2)'},{offset:1,color:'rgba(0,229,160,0)'}]) } }]
+  });
+}
+
+function renderConsumoSectionCharts(all, labels) {
+  const exc = all.filter(r => (r.tipo_rack||'').includes('exc'));
+  const comp = all.filter(r => (r.tipo_rack||'').includes('comp'));
+  const ampExc = exc.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+  const ampComp = comp.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+  const monthlyExc = all.length > 0 ? distributeMonthly(ampExc, 12, 1) : generateSampleData(12, 80, 50);
+  const monthlyComp = all.length > 0 ? distributeMonthly(ampComp, 12, 1) : generateSampleData(12, 50, 30);
+
+  // Detalle: stacked area by type
+  renderChart('chartConsumoDetalle', {
+    ...EC_THEME, legend: { data: ['Exclusivos','Compartidos'], textStyle: { color: '#8892a8', fontSize: 10 }, top: 0 },
+    grid: { top: 40, right: 20, bottom: 30, left: 50 },
+    xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 10 } },
+    yAxis: { type: 'value', name: 'Amp', nameTextStyle: { color: '#5a6478' }, splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [
+      { name: 'Exclusivos', type: 'line', data: monthlyExc, smooth: true, symbol: 'none', lineStyle: { width: 2 }, areaStyle: { opacity: 0.2 }, itemStyle: { color: '#ff6b35' } },
+      { name: 'Compartidos', type: 'line', data: monthlyComp, smooth: true, symbol: 'none', lineStyle: { width: 2 }, areaStyle: { opacity: 0.2 }, itemStyle: { color: '#a855f7' } }
+    ]
+  });
+
+  // Top 5 racks by total_amp
+  const top5 = [...all].sort((a, b) => (Number(b.total_amp)||0) - (Number(a.total_amp)||0)).slice(0, 5).reverse();
+  renderChart('chartTopConsumo', {
+    ...EC_THEME, grid: { top: 10, right: 50, bottom: 10, left: 80 },
+    xAxis: { type: 'value', show: false },
+    yAxis: { type: 'category', data: top5.length ? top5.map(r => r.rack||'—') : ['Rack 1','Rack 2','Rack 3','Rack 4','Rack 5'], axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: '#8892a8', fontSize: 11, fontFamily: 'JetBrains Mono' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [{ type: 'bar', data: top5.length ? top5.map(r => Number(r.total_amp)||0) : [22,19,17,14,12], barWidth: 18,
+      itemStyle: { borderRadius: [0,4,4,0], color: new echarts.graphic.LinearGradient(0,0,1,0,[{offset:0,color:'#ff6b35'},{offset:1,color:'#ec4899'}]) },
+      label: { show: true, position: 'right', color: '#f0f4ff', fontSize: 11, fontFamily: 'JetBrains Mono', formatter: p => p.value.toFixed(1)+'A' }
+    }]
+  });
+
+  // Tendencia
+  const totalMonthly = monthlyExc.map((v, i) => v + monthlyComp[i]);
+  renderChart('chartTendencia', {
+    ...EC_THEME, grid: { top: 20, right: 20, bottom: 30, left: 50 },
+    xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: '#2a3550' } }, axisLabel: { color: '#8892a8', fontSize: 10 } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: '#1a2035' } }, axisLabel: { color: '#5a6478' } },
+    tooltip: { ...EC_THEME.tooltip, trigger: 'axis' },
+    series: [
+      { name: 'Amperaje Total', type: 'line', data: totalMonthly, smooth: true, symbol: 'circle', symbolSize: 6, lineStyle: { color: '#00c9ff', width: 2 }, itemStyle: { color: '#00c9ff' } },
+      { name: 'Proyección', type: 'line', data: totalMonthly.map((v, i) => i > 8 ? Math.round(v * (1 + Math.random()*0.1-0.05)) : null), smooth: true, symbol: 'none', lineStyle: { color: '#fbbf24', width: 2, type: 'dashed' } }
+    ]
+  });
+}
+
+function updateConsumoTable(all) {
+  const tbody = document.getElementById('tablaConsumoBody');
+  if (!tbody) return;
+  if (all.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:30px">Cargue archivos para ver datos</td></tr>';
+    return;
+  }
+  const totalAmp = all.reduce((s, r) => s + (Number(r.total_amp)||0), 0) || 1;
+  const siteOf = (r) => STATE.sites.lidice1.includes(r) ? 'Lidice 1' : 'Lidice 2';
+  const sorted = [...all].sort((a, b) => (Number(b.total_amp)||0) - (Number(a.total_amp)||0));
+  tbody.innerHTML = sorted.map(r => {
+    const sn = siteOf(r);
+    const tAmp = Number(r.total_amp)||0;
+    const color = tAmp > 20 ? 'var(--danger)' : tAmp > 12 ? 'var(--accent-yellow)' : 'var(--accent-teal)';
+    const pct = ((tAmp / totalAmp) * 100).toFixed(1);
+    return `<tr>
+      <td><span style="color:${sn==='Lidice 1'?'var(--accent-cyan)':'var(--accent-purple)'}">${sn}</span></td>
+      <td class="mono">${r.rack||'—'}</td>
+      <td>${r.cliente||'—'}</td>
+      <td><span style="color:${(r.tipo_rack||'').includes('comp')?'var(--accent-purple)':'var(--accent-orange)'}">${r.tipo_rack||'—'}</span></td>
+      <td class="mono">${(Number(r.a_amp)||0).toFixed(1)}</td>
+      <td class="mono">${(Number(r.b_amp)||0).toFixed(1)}</td>
+      <td class="mono" style="color:${color};font-weight:600">${tAmp.toFixed(1)}</td>
+      <td class="mono">${pct}%</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ============ FILTERS ============ */
+function applyFilters() {
+  renderAllCharts();
+}
+function resetFilters() {
+  document.getElementById('filtroSitio').value = 'todos';
+  document.getElementById('filtroTipoRack').value = 'todos';
+  document.getElementById('filtroRackCliente').value = 'todos';
+  document.getElementById('filtroMesDesde').value = '1';
+  document.getElementById('filtroMesHasta').value = '12';
+  document.getElementById('filtroAnioDesde').value = '2025';
+  document.getElementById('filtroAnioHasta').value = '2026';
+  applyFilters();
+}
+
+/* ============ PDF GENERATION ============ */
+function selectPdfType(el, type) {
+  document.querySelectorAll('.pdf-opt').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+  STATE.selectedPdfType = type;
+}
+
+function generatePDF() {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const type = STATE.selectedPdfType;
+  const now = new Date();
+  const dateStr = now.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+  // Header bar
+  doc.setFillColor(10, 14, 26);
+  doc.rect(0, 0, 210, 35, 'F');
+  doc.setFillColor(0, 201, 255);
+  doc.rect(0, 35, 210, 2, 'F');
+  doc.setTextColor(240, 244, 255);
+  doc.setFontSize(18);
+  doc.setFont('helvetica', 'bold');
+  const typeLabels = { general: 'General', rack: 'por Rack', cliente: 'por Cliente', metricas: 'de Métricas' };
+  doc.text('DataCenter — Informe ' + (typeLabels[type] || ''), 15, 18);
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Generado: ' + dateStr + ' | Racks & Energy Management', 15, 28);
+
+  let y = 48;
+  doc.setTextColor(30, 30, 30);
+
+  const all = getAllData('all');
+  const exc = all.filter(r => (r.tipo_rack||'').includes('exc'));
+  const comp = all.filter(r => (r.tipo_rack||'').includes('comp'));
+  const totalAmp = all.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+  const ampExc = exc.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+  const ampComp = comp.reduce((s, r) => s + (Number(r.total_amp)||0), 0);
+
+  if (type === 'general' || type === 'metricas') {
+    // KPI Summary
+    doc.setFillColor(245, 247, 250);
+    doc.roundedRect(15, y, 180, 32, 3, 3, 'F');
+    doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+    doc.text('RESUMEN OPERATIVO', 20, y + 8);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+    doc.text('Amperaje Total: ' + totalAmp.toFixed(1) + ' A  |  Racks: ' + all.length, 20, y + 17);
+    doc.text('Exclusivos: ' + exc.length + ' racks (' + ampExc.toFixed(1) + ' A)  |  Compartidos: ' + comp.length + ' racks (' + ampComp.toFixed(1) + ' A)', 20, y + 25);
+    doc.text('Lidice 1: ' + STATE.sites.lidice1.length + ' racks  |  Lidice 2: ' + STATE.sites.lidice2.length + ' racks', 120, y + 17);
+    y += 40;
+  }
+
+  if (type === 'general' || type === 'rack') {
+    doc.setFontSize(12); doc.setFont('helvetica', 'bold');
+    doc.text('Detalle de Racks', 15, y); y += 5;
+    const rackData = all.map(r => [
+      STATE.sites.lidice1.includes(r) ? 'Lidice 1' : 'Lidice 2',
+      r.cliente || '—', r.piso || '—', r.rack || '—',
+      r.tipo_rack || '—', r.cto_a || '—', r.cto_b || '—',
+      (Number(r.a_amp)||0).toFixed(1), (Number(r.b_amp)||0).toFixed(1), (Number(r.total_amp)||0).toFixed(1)
+    ]);
+    if (rackData.length > 0) {
+      doc.autoTable({ startY: y,
+        head: [['Sitio','Cliente','Piso','Rack','Tipo','Cto A','Cto B','A (amp)','B (amp)','TOTAL']],
+        body: rackData,
+        theme: 'grid',
+        headStyles: { fillColor: [10,14,26], textColor: [240,244,255], fontSize: 6 },
+        bodyStyles: { fontSize: 6 },
+        styles: { cellPadding: 2 }
+      });
+      y = doc.lastAutoTable.finalY + 12;
+    } else {
+      doc.setFontSize(9); doc.setFont('helvetica', 'normal');
+      doc.text('No hay datos de racks cargados.', 15, y + 8); y += 20;
+    }
+  }
+
+  if (type === 'cliente') {
+    const cliente = document.getElementById('pdfCliente').value;
+    doc.setFontSize(12); doc.setFont('helvetica', 'bold');
+    doc.text('Informe por Cliente: ' + (cliente === 'todos' ? 'Todos' : cliente), 15, y); y += 5;
+    const filtered = cliente === 'todos' ? all : all.filter(r => r.cliente === cliente);
+    if (filtered.length > 0) {
+      const rows = filtered.map(r => [
+        STATE.sites.lidice1.includes(r) ? 'Lidice 1' : 'Lidice 2',
+        r.cliente, r.piso||'—', r.rack||'—',
+        (Number(r.a_amp)||0).toFixed(1), (Number(r.b_amp)||0).toFixed(1), (Number(r.total_amp)||0).toFixed(1)
+      ]);
+      doc.autoTable({ startY: y,
+        head: [['Sitio','Cliente','Piso','Rack','A (amp)','B (amp)','TOTAL (amp)']],
+        body: rows,
+        theme: 'grid',
+        headStyles: { fillColor: [10,14,26], textColor: [240,244,255], fontSize: 7 },
+        bodyStyles: { fontSize: 7 },
+        styles: { cellPadding: 3 }
+      });
+      y = doc.lastAutoTable.finalY + 12;
+    } else {
+      doc.setFontSize(9); doc.setFont('helvetica', 'normal');
+      doc.text('No hay datos para este filtro.', 15, y + 8); y += 20;
+    }
+  }
+
+  if (type === 'metricas') {
+    doc.setFontSize(12); doc.setFont('helvetica', 'bold');
+    doc.text('Métricas Mensuales — Últimos 12 meses', 15, y); y += 5;
+    const labels = getMonthLabels();
+    const monthlyData = all.length > 0 ? distributeMonthly(totalAmp, 12, 1) : generateSampleData(12, 100, 60);
+    doc.autoTable({ startY: y,
+      head: [['Período','Amperaje Total (A)']],
+      body: labels.map((l, i) => [l, monthlyData[i].toFixed(1)]),
+      theme: 'grid',
+      headStyles: { fillColor: [10,14,26], textColor: [240,244,255], fontSize: 8 },
+      bodyStyles: { fontSize: 8 },
+      styles: { cellPadding: 3 }
+    });
+    y = doc.lastAutoTable.finalY + 12;
+  }
+
+  // Footer
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let i = 1; i <= pageCount; i++) {
+    doc.setPage(i);
+    doc.setFontSize(7); doc.setTextColor(150);
+    doc.text('DataCenter Rack Management — Informe generado automáticamente', 15, 290);
+    doc.text('Página ' + i + ' de ' + pageCount, 180, 290);
+  }
+
+  doc.save('informe-datacenter-' + type + '-' + now.toISOString().slice(0,10) + '.pdf');
+}
+
+function previewPDF() { generatePDF(); }
+function refreshData() { updateKPIs(); renderAllCharts(); }
+
+/* ============ INIT ============ */
+window.addEventListener('resize', () => {
+  Object.values(STATE.charts).forEach(c => c && c.resize());
+});
+
+// Initialize application
+async function initializeApp() {
+  console.log('Initializing dashboard...');
+  
+  // Try to load from server first
+  const serverLoaded = await loadDataFromServer();
+  
+  // If server load failed, try localStorage
+  if (!serverLoaded) {
+    console.log('Server load failed, trying localStorage...');
+    loadFromLocalStorage();
+  }
+  
+  // Start auto-refresh every 3 minutes
+  startAutoRefresh();
+  
+  console.log('Dashboard initialized');
+}
+
+// Run initialization
+initializeApp();
+</script>
+</body>
+</html>
